@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flight Itinerary Generator — Download PDF</title>
+  <script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"></script>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',Roboto,system-ui,sans-serif; }
+    body {
+      background: #0b1a2b; min-height: 100vh;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 30px 20px; color: #eef3f8;
+    }
+    .card {
+      background: #13293d; border-radius: 24px; padding: 32px 34px;
+      max-width: 860px; width: 100%; border: 1px solid #23496a;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+    }
+    h1 { font-size: 1.7rem; margin-bottom: 6px; display: flex; align-items: center; gap: 12px; }
+    h1 i { color: #4fc3dc; }
+    .subtitle { color: #9fb8cc; font-size: 0.95rem; margin-bottom: 22px; }
+    .section-label {
+      font-size: 0.75rem; color: #4fc3dc; text-transform: uppercase;
+      letter-spacing: 1.2px; margin: 18px 0 8px;
+      border-bottom: 1px solid #1e3f58; padding-bottom: 5px;
+    }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; }
+    .field { display: flex; flex-direction: column; }
+    .field label { font-size: 0.75rem; color: #9fb8cc; margin-bottom: 3px; }
+    .field input, .field select {
+      background: #0f2234; border: 1px solid #1e3f58; border-radius: 8px;
+      padding: 8px 10px; color: #eef3f8; font-size: 0.85rem; outline: none;
+    }
+    .field input:focus, .field select:focus { border-color: #4fc3dc; }
+    .logo-row { display: flex; align-items: center; gap: 16px; margin-top: 4px; }
+    .logo-preview {
+      width: 70px; height: 70px; border-radius: 12px; background: #0f2234;
+      border: 1px dashed #2a5f7a; display: flex; align-items: center;
+      justify-content: center; overflow: hidden; flex-shrink: 0;
+    }
+    .logo-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .logo-preview i { color: #2a5f7a; font-size: 1.8rem; }
+    .upload-btn {
+      background: #1e3f58; border: 1px solid #2a5f7a; border-radius: 8px;
+      padding: 8px 16px; color: #c0d6e6; font-size: 0.82rem; cursor: pointer;
+    }
+    #logoInput { display: none; }
+    .flight-toggle { display: flex; gap: 8px; }
+    .flight-toggle label {
+      flex: 1; background: #0f2234; border: 1px solid #1e3f58; border-radius: 8px;
+      padding: 8px 10px; font-size: 0.82rem; text-align: center; cursor: pointer;
+      color: #9fb8cc;
+    }
+    .flight-toggle input { display: none; }
+    .flight-toggle label.active { background: #1f7a8c; border-color: #2a9d8f; color: white; }
+    .return-wrap { display: none; }
+    .return-wrap.active { display: flex; }
+    .dl-btn {
+      background: linear-gradient(135deg,#1f7a8c,#2a9d8f); color: white; border: none;
+      border-radius: 14px; padding: 16px 32px; font-size: 1.05rem; font-weight: 700;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      gap: 12px; width: 100%; margin-top: 24px;
+    }
+    .dl-btn:hover:not(:disabled) { opacity: .92; }
+    .dl-btn:disabled { opacity: .5; cursor: wait; }
+    .status { margin-top: 12px; font-size: 0.9rem; color: #7fe0b0; min-height: 22px; text-align: center; }
+    .footer { margin-top: 20px; color: #5b7a8c; font-size: 0.78rem; text-align: center; }
+
+    /* ============================================================
+       PDF TEMPLATE — visible container used for rendering.
+       Positioned off-screen using visibility (not display:none)
+       so html2canvas can still measure & render it.
+       ============================================================ */
+    #pdfWrap {
+      position: fixed;
+      top: 0; left: 0;
+      width: 210mm;
+      z-index: -1;
+      opacity: 0;
+      pointer-events: none;
+    }
+    #pdfWrap.capture {
+      position: static;
+      opacity: 1;
+      z-index: auto;
+    }
+
+    #pdfTemplate {
+      width: 210mm;
+      min-height: 297mm;
+      background: #ffffff;
+      color: #1e2f3d;
+      padding: 14mm;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      font-size: 10pt;
+      line-height: 1.45;
+      box-sizing: border-box;
+    }
+    #pdfTemplate .header {
+      display: table; width: 100%;
+      border-bottom: 2.5px solid #1f7a8c;
+      padding-bottom: 8px; margin-bottom: 14px;
+    }
+    #pdfTemplate .header .logo-cell { display: table-cell; width: 80px; vertical-align: middle; }
+    #pdfTemplate .header .logo-cell img { max-width: 70px; max-height: 70px; object-fit: contain; }
+    #pdfTemplate .header .company-cell { display: table-cell; text-align: right; vertical-align: middle; font-size: 9pt; color: #444; }
+    #pdfTemplate .header .company-name { font-size: 13pt; font-weight: 700; color: #1f7a8c; }
+    #pdfTemplate h2 { font-size: 15pt; color: #0b1a2b; margin-bottom: 4px; }
+    #pdfTemplate .subhead { font-size: 10pt; color: #1f7a8c; font-weight: 600; margin-bottom: 12px; }
+    #pdfTemplate table.meta { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 9.5pt; }
+    #pdfTemplate table.meta td { padding: 3px 0; vertical-align: top; }
+    #pdfTemplate table.meta td.k { color: #6b7f91; width: 22%; }
+    #pdfTemplate table.meta td.v { font-weight: 600; color: #0b1a2b; width: 28%; }
+    #pdfTemplate table.data { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 9pt; }
+    #pdfTemplate table.data th {
+      background: #0b1a2b; color: #ffffff; text-align: left;
+      padding: 6px 8px; font-size: 9pt; font-weight: 600;
+    }
+    #pdfTemplate table.data td { padding: 6px 8px; border-bottom: 1px solid #d5e3ec; vertical-align: top; }
+    #pdfTemplate table.data tr:nth-child(even) td { background: #f4f9fc; }
+    #pdfTemplate table.data tr.total-row td { font-weight: 700; color: #1f7a8c; font-size: 10pt; background: #e3f0f5; }
+    #pdfTemplate .section-title {
+      font-size: 11pt; font-weight: 700; color: #1f7a8c;
+      margin: 14px 0 6px; border-bottom: 1px solid #c9dde8; padding-bottom: 3px;
+    }
+    #pdfTemplate .notices { font-size: 8pt; color: #555; line-height: 1.5; }
+    #pdfTemplate .notices p { margin-bottom: 4px; }
+    #pdfTemplate .footer-note {
+      margin-top: 18px; padding-top: 8px; border-top: 1px solid #c9dde8;
+      font-size: 7.5pt; color: #7a8f9f; text-align: center;
+    }
+    #pdfTemplate .validity-badge {
+      display: inline-block; background: #e3f0f5; color: #1f7a8c;
+      padding: 2px 10px; border-radius: 12px; font-size: 9pt; font-weight: 700;
+    }
+  </style>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+</head>
+<body>
+<div class="card">
+  <h1><i class="fas fa-plane"></i> Flight Itinerary Generator</h1>
+  <p class="subtitle">Customize company &amp; flight details → download as PDF</p>
+
+  <div class="section-label"><i class="fas fa-building"></i> Company Information</div>
+  <div class="grid2">
+    <div class="field"><label>Company Name</label><input type="text" id="companyName" value="Seri Mechan Travel JHB"></div>
+    <div class="field"><label>Address</label><input type="text" id="companyAddress" value="No. 36-01, Jalan Pandan Ria 6, Pusat Perdagangan Pandan, 81100 Johor Bahru, Johor."></div>
+    <div class="field"><label>Consultant / Contact Person</label><input type="text" id="contactPerson" value="AR BAPPY"></div>
+    <div class="field"><label>Contact Email</label><input type="email" id="contactEmail" value="smttmolek@hotmail.com"></div>
+    <div class="field"><label>Office Contact</label><input type="text" id="officePhone" value="+60132040740"></div>
+    <div class="field"><label>After Office Contact</label><input type="text" id="afterHoursPhone" value="+60132040740"></div>
+  </div>
+
+  <div class="section-label"><i class="fas fa-image"></i> Company Logo</div>
+  <div class="logo-row">
+    <div class="logo-preview" id="logoPreview"><i class="fas fa-image"></i></div>
+    <div>
+      <button type="button" class="upload-btn" onclick="document.getElementById('logoInput').click()">
+        <i class="fas fa-upload"></i> Upload Logo
+      </button>
+      <input type="file" id="logoInput" accept="image/*" onchange="handleLogoUpload(event)">
+    </div>
+    <div style="font-size:0.78rem; color:#5b7a8c; margin-left:auto;">PNG/JPG preferred</div>
+  </div>
+
+  <div class="section-label"><i class="fas fa-user"></i> Passenger &amp; Booking</div>
+  <div class="grid2">
+    <div class="field"><label>Passenger Name</label><input type="text" id="passengerName" value="MAHBUBUR RASHID/MAHBUBUR"></div>
+    <div class="field"><label>Ticket Number</label><input type="text" id="ticketNumber" value="2324884573224"></div>
+    <div class="field"><label>Reservation Code</label><input type="text" id="reservationCode" value="CXARFZ"></div>
+    <div class="field"><label>Booking Reference</label><input type="text" id="bookingRef" value="XYZ789"></div>
+  </div>
+
+  <div class="section-label"><i class="fas fa-plane-departure"></i> Flight Details</div>
+  <div class="grid2">
+    <div class="field">
+      <label>Flight Type</label>
+      <div class="flight-toggle" id="flightToggle">
+        <label class="active"><input type="radio" name="flightType" value="oneway" checked><span>One-way</span></label>
+        <label><input type="radio" name="flightType" value="return"><span>Return</span></label>
+      </div>
+    </div>
+    <div class="field"><label>Airline</label><input type="text" id="airline" value="Malaysia Airlines"></div>
+    <div class="field"><label>Flight Number</label><input type="text" id="flightNumber" value="MH 102"></div>
+    <div class="field"><label>Class</label><input type="text" id="flightClass" value="Economy"></div>
+    <div class="field"><label>Departure City / Airport</label><input type="text" id="departureCity" value="KUALA LUMPUR INTL Terminal 1"></div>
+    <div class="field"><label>Arrival City / Airport</label><input type="text" id="arrivalCity" value="DHAKA HAZRAT SHAHJALAL INTL AIRPORT Terminal 1"></div>
+    <div class="field"><label>Departure Date</label><input type="date" id="departureDate" value="2026-09-20"></div>
+    <div class="field"><label>Departure Time</label><input type="time" id="departureTime" value="09:10"></div>
+    <div class="field"><label>Arrival Time</label><input type="time" id="arrivalTime" value="11:05"></div>
+    <div class="field"><label>Duration</label><input type="text" id="duration" value="3HR55MIN"></div>
+    <div class="field"><label>Baggage Allowance</label><input type="text" id="baggage" value="35K"></div>
+    <div class="field"><label>Booking Status</label><input type="text" id="flightStatus" value="CONFIRMED"></div>
+    <div class="field return-wrap" id="returnDateWrap"><label>Return Date</label><input type="date" id="returnDate" value="2026-12-27"></div>
+    <div class="field return-wrap" id="returnTimeWrap"><label>Return Time</label><input type="time" id="returnTime" value="18:00"></div>
+    <div class="field"><label>Ticket Validity (Not valid after)</label><input type="date" id="ticketValidity" value="2027-03-20"></div>
+    <div class="field"><label>Issued Date</label><input type="date" id="issuedDate" value="2026-08-06"></div>
+  </div>
+
+  <div class="section-label"><i class="fas fa-money-bill-wave"></i> Price Details (RM)</div>
+  <div class="grid2">
+    <div class="field"><label>Flight Adult</label><input type="text" id="priceFlight" value="1161.06"></div>
+    <div class="field"><label>Flexible Ticket</label><input type="text" id="priceFlexible" value="36.55"></div>
+    <div class="field"><label>Travel Protection</label><input type="text" id="priceProtection" value="23.49"></div>
+    <div class="field"><label>Fast Track</label><input type="text" id="priceFastTrack" value="60.99"></div>
+    <div class="field"><label>Total</label><input type="text" id="priceTotal" value="1282.09"></div>
+  </div>
+
+  <button class="dl-btn" id="dlBtn" onclick="downloadPDF()">
+    <i class="fas fa-file-pdf"></i> Download Itinerary as PDF
+  </button>
+  <div class="status" id="status"></div>
+  <div class="footer"><i class="fas fa-lock"></i> Generated locally in your browser — no uploads.</div>
+</div>
+
+<!-- ============================================================
+     PDF TEMPLATE — off-screen but rendered so html2canvas works
+     ============================================================ -->
+<div id="pdfWrap">
+  <div id="pdfTemplate">
+    <div class="header">
+      <div class="logo-cell" id="pdfLogoCell"></div>
+      <div class="company-cell">
+        <div class="company-name" id="pdfCompanyName"></div>
+        <div id="pdfCompanyAddress"></div>
+        <div id="pdfContactLine"></div>
+      </div>
+    </div>
+
+    <h2>ELECTRONIC TICKET — PASSENGER ITINERARY / RECEIPT</h2>
+    <div class="subhead">Prepared for: <span id="pdfPassengerName"></span></div>
+
+    <table class="meta">
+      <tr>
+        <td class="k">Ticket Number:</td><td class="v" id="pdfTicketNumber"></td>
+        <td class="k">Reservation Code:</td><td class="v" id="pdfReservationCode"></td>
+      </tr>
+      <tr>
+        <td class="k">Booking Reference:</td><td class="v" id="pdfBookingRef"></td>
+        <td class="k">Issued Date:</td><td class="v" id="pdfIssuedDate"></td>
+      </tr>
+    </table>
+
+    <div class="section-title">Flight Itinerary</div>
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Segment</th>
+          <th>Flight / Class</th>
+          <th>City / Airport</th>
+          <th>Date &amp; Time</th>
+          <th>Duration / Status</th>
+        </tr>
+      </thead>
+      <tbody id="pdfItineraryBody"></tbody>
+    </table>
+
+    <div class="section-title">Baggage &amp; Validity</div>
+    <table class="meta">
+      <tr>
+        <td class="k">Baggage Allowance:</td><td class="v" id="pdfBaggage"></td>
+        <td class="k">Ticket Valid Until:</td><td class="v"><span class="validity-badge" id="pdfValidity"></span></td>
+      </tr>
+    </table>
+
+    <div class="section-title">Price Details (RM)</div>
+    <table class="data">
+      <tbody id="pdfPriceBody"></tbody>
+    </table>
+
+    <div class="section-title">Important Notices</div>
+    <div class="notices">
+      <p>• Positive identification required for airport check-in.</p>
+      <p>• Carriage of hazardous materials (aerosols, fireworks, flammable liquids) aboard the aircraft is forbidden.</p>
+      <p>• Carriage and services are subject to the carrier's Conditions of Carriage, incorporated by reference.</p>
+      <p>• International journeys may be governed by the Montreal Convention or the Warsaw Convention System.</p>
+      <p>• Personal data is processed in accordance with the applicable carrier's and GDS privacy policies.</p>
+      <p>• Endorsement/Restrictions: NONEND — Subject to penalty.</p>
+    </div>
+
+    <div class="footer-note">
+      Generated on <span id="pdfGenDate"></span> · This is an electronic itinerary and serves as a receipt.
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   LOGO HANDLING
+   ============================================================ */
+let logoDataUrl = null;
+
+function handleLogoUpload(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    logoDataUrl = e.target.result;
+    document.getElementById('logoPreview').innerHTML = `<img src="${logoDataUrl}" alt="logo">`;
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ============================================================
+   FLIGHT TYPE TOGGLE (with class toggling for label highlight)
+   ============================================================ */
+document.querySelectorAll('#flightToggle input[name="flightType"]').forEach(radio => {
+  radio.addEventListener('change', function() {
+    document.querySelectorAll('#flightToggle label').forEach(l => l.classList.remove('active'));
+    this.closest('label').classList.add('active');
+    const type = this.value;
+    const w1 = document.getElementById('returnDateWrap');
+    const w2 = document.getElementById('returnTimeWrap');
+    if (type === 'return') { w1.classList.add('active'); w2.classList.add('active'); }
+    else { w1.classList.remove('active'); w2.classList.remove('active'); }
+  });
+});
+
+/* ============================================================
+   HELPERS
+   ============================================================ */
+function fmtDate(iso) {
+  if (!iso || iso === '—') return iso || '—';
+  const d = new Date(iso + 'T00:00:00');
+  if (isNaN(d)) return iso;
+  const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return `${days[d.getDay()]} ${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+}
+function fmtTime(t) {
+  if (!t || t === '—') return t || '—';
+  const [h, m] = t.split(':');
+  const hh = parseInt(h, 10);
+  const ampm = hh >= 12 ? 'PM' : 'AM';
+  const h12 = hh % 12 || 12;
+  return `${String(h12).padStart(2,'0')}:${m} ${ampm}`;
+}
+
+/* ============================================================
+   BUILD PDF
+   ============================================================ */
+function downloadPDF() {
+  const btn = document.getElementById('dlBtn');
+  const status = document.getElementById('status');
+  btn.disabled = true;
+  status.textContent = 'Generating PDF…';
+
+  try {
+    /* ----- Read inputs ----- */
+    const companyName     = document.getElementById('companyName').value || 'Company';
+    const companyAddress  = document.getElementById('companyAddress').value || 'Address';
+    const contactPerson   = document.getElementById('contactPerson').value || 'Contact';
+    const contactEmail    = document.getElementById('contactEmail').value || 'email@company.com';
+    const officePhone     = document.getElementById('officePhone').value || '—';
+    const afterHoursPhone = document.getElementById('afterHoursPhone').value || '—';
+
+    const passengerName   = document.getElementById('passengerName').value || 'PASSENGER NAME';
+    const ticketNumber    = document.getElementById('ticketNumber').value || '—';
+    const reservationCode = document.getElementById('reservationCode').value || '—';
+    const bookingRef      = document.getElementById('bookingRef').value || '—';
+
+    const airline         = document.getElementById('airline').value || 'Airline';
+    const flightNumber    = document.getElementById('flightNumber').value || '—';
+    const flightClass     = document.getElementById('flightClass').value || 'Economy';
+    const departureCity   = document.getElementById('departureCity').value || 'Departure';
+    const arrivalCity     = document.getElementById('arrivalCity').value || 'Arrival';
+    const departureDate   = document.getElementById('departureDate').value || '—';
+    const departureTime   = document.getElementById('departureTime').value || '—';
+    const arrivalTime     = document.getElementById('arrivalTime').value || '—';
+    const duration        = document.getElementById('duration').value || '—';
+    const baggage         = document.getElementById('baggage').value || '—';
+    const flightStatus    = document.getElementById('flightStatus').value || 'CONFIRMED';
+    const ticketValidity  = document.getElementById('ticketValidity').value || '—';
+    const issuedDate      = document.getElementById('issuedDate').value || '—';
+    const flightType      = document.querySelector('input[name="flightType"]:checked').value;
+    const returnDate      = document.getElementById('returnDate').value || '—';
+    const returnTime      = document.getElementById('returnTime').value || '—';
+
+    const priceFlight     = document.getElementById('priceFlight').value || '0.00';
+    const priceFlexible   = document.getElementById('priceFlexible').value || '0.00';
+    const priceProtection = document.getElementById('priceProtection').value || '0.00';
+    const priceFastTrack  = document.getElementById('priceFastTrack').value || '0.00';
+    const priceTotal      = document.getElementById('priceTotal').value || '0.00';
+
+    /* ----- Populate template ----- */
+    document.getElementById('pdfCompanyName').textContent = companyName;
+    document.getElementById('pdfCompanyAddress').textContent = companyAddress;
+    document.getElementById('pdfContactLine').innerHTML =
+      `${contactPerson} · ${contactEmail}<br>Office: ${officePhone} · After hours: ${afterHoursPhone}`;
+    document.getElementById('pdfPassengerName').textContent = passengerName;
+    document.getElementById('pdfTicketNumber').textContent = ticketNumber;
+    document.getElementById('pdfReservationCode').textContent = reservationCode;
+    document.getElementById('pdfBookingRef').textContent = bookingRef;
+    document.getElementById('pdfIssuedDate').textContent = fmtDate(issuedDate);
+    document.getElementById('pdfBaggage').textContent = baggage;
+    document.getElementById('pdfValidity').textContent = fmtDate(ticketValidity);
+
+    // Logo
+    const logoCell = document.getElementById('pdfLogoCell');
+    if (logoDataUrl) {
+      logoCell.innerHTML = `<img src="${logoDataUrl}" alt="logo">`;
+    } else {
+      logoCell.innerHTML = '';
+    }
+
+    // Itinerary rows
+    const itineraryBody = document.getElementById('pdfItineraryBody');
+    itineraryBody.innerHTML = '';
+    if (flightType === 'return') {
+      itineraryBody.innerHTML += `
+        <tr>
+          <td>Outbound</td>
+          <td>${airline}<br>${flightNumber} / ${flightClass}</td>
+          <td>${departureCity}<br>→ ${arrivalCity}</td>
+          <td>${fmtDate(departureDate)}<br>Dep: ${fmtTime(departureTime)} · Arr: ${fmtTime(arrivalTime)}</td>
+          <td>${duration}<br>${flightStatus}</td>
+        </tr>
+        <tr>
+          <td>Return</td>
+          <td>${airline}<br>${flightNumber} / ${flightClass}</td>
+          <td>${arrivalCity}<br>→ ${departureCity}</td>
+          <td>${fmtDate(returnDate)}<br>Dep: ${fmtTime(returnTime)}</td>
+          <td>${flightStatus}</td>
+        </tr>`;
+    } else {
+      itineraryBody.innerHTML += `
+        <tr>
+          <td>One-way</td>
+          <td>${airline}<br>${flightNumber} / ${flightClass}</td>
+          <td>${departureCity}<br>→ ${arrivalCity}</td>
+          <td>${fmtDate(departureDate)}<br>Dep: ${fmtTime(departureTime)} · Arr: ${fmtTime(arrivalTime)}</td>
+          <td>${duration}<br>${flightStatus}</td>
+        </tr>`;
+    }
+
+    // Price rows
+    document.getElementById('pdfPriceBody').innerHTML = `
+      <tr><td>Flight Adult (1)</td><td>RM ${priceFlight}</td></tr>
+      <tr><td>Flexible Ticket</td><td>RM ${priceFlexible}</td></tr>
+      <tr><td>Travel Protection</td><td>RM ${priceProtection}</td></tr>
+      <tr><td>Fast Track</td><td>RM ${priceFastTrack}</td></tr>
+      <tr class="total-row"><td>Total</td><td>RM ${priceTotal}</td></tr>`;
+
+    document.getElementById('pdfGenDate').textContent = new Date().toLocaleString();
+
+    /* ----- Render to PDF -----
+       IMPORTANT: html2canvas cannot capture elements with opacity:0
+       or positioned off-screen. We temporarily make it visible,
+       capture it, then restore. */
+    const wrap = document.getElementById('pdfWrap');
+    const element = document.getElementById('pdfTemplate');
+    const safeName = passengerName.replace(/[\/\\\s]+/g, '_');
+
+    // Temporarily reveal for capture
+    wrap.style.position = 'static';
+    wrap.style.opacity = '1';
+    wrap.style.zIndex = '1';
+
+    // Wait for layout/paint, then render
+    setTimeout(() => {
+      const opt = {
+        margin: 0,
+        filename: `${safeName}_Flight_Itinerary.pdf`,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          letterRendering: true,
+          scrollX: 0,
+          scrollY: 0,
+          windowWidth: element.scrollWidth,
+          windowHeight: element.scrollHeight
+        },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      };
+
+      html2pdf().set(opt).from(element).save()
+        .then(() => {
+          // Restore hidden state
+          wrap.style.position = 'fixed';
+          wrap.style.opacity = '0';
+          wrap.style.zIndex = '-1';
+          status.textContent = `✅ Downloaded: ${safeName}_Flight_Itinerary.pdf`;
+          btn.disabled = false;
+        })
+        .catch(err => {
+          console.error(err);
+          wrap.style.position = 'fixed';
+          wrap.style.opacity = '0';
+          wrap.style.zIndex = '-1';
+          status.textContent = '❌ Error: ' + err.message;
+          btn.disabled = false;
+        });
+    }, 150);
+
+  } catch (err) {
+    console.error(err);
+    status.textContent = '❌ Error: ' + err.message;
+    btn.disabled = false;
+  }
+}
+
+// Initialize
+(function init() {
+  const type = document.querySelector('input[name="flightType"]:checked').value;
+  const w1 = document.getElementById('returnDateWrap');
+  const w2 = document.getElementById('returnTimeWrap');
+  if (type === 'return') { w1.classList.add('active'); w2.classList.add('active'); }
+})();
+</script>
+</body>
+</html>
